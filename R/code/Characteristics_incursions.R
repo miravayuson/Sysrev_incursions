@@ -1,63 +1,313 @@
-library(lubridate)
 library(tidyverse)
-library(reshape)
-library(gridExtra)
-library(rgdal)
-library(rlang)
-library(epitools)
-library(ggpattern)
-library(dplyr)
-library(ggplot2)
-library(maps)
-library(rvest)
-library(magrittr)
-library(ggmap)
-library(stringr)
-library(dplyr)
-library(kableExtra)
-library(chromote)
-library(webshot2)
-library(ggmosaic)
-library(gtsummary)
+library(knitr)
+library(writexl)
 
-read.csv("data/all_incursions.csv") #use incursion excel
-incursions <-read.csv("data/all_incursions.csv") #convert csv to data frame
-nrow(incursions)
-tail(incursions, 10)
-str(incursions)
+all_incursions <- read.csv(
+  "data/all_incursions.csv",
+  stringsAsFactors = FALSE)
 
+domestic_incursions <- all_incursions %>%
+  filter(
+    str_to_lower(str_squish(Species)) %in%
+      c("dog", "cat", "dog, fox, marten"))
 
-incursions_dlw <- incursions%>%
-  dplyr::mutate(Animal_type2 = dplyr::case_when(Species == "Cat" | Species == "Dog" ~ "Domestic", Species == "Anteater" | Species == "Arctic fox" | Species == "Fox" | Species == "Jackal" | Species == "Otter" | Species == "Raccoon" | Species == "Raccoon dog" | Species == "Coyote" | Species == "Badger" | Species == "Golden jackal" | Species == "Ethiopian wolf" | Species == "Formosan ferret-badger" | Species == "Skunk" | Species == "Red fox" | Species =="Sable" ~ "Wildlife", Species == "Dog, fox, marten" ~ "Wildlife|Domestic"))
+vaccination_summary <- domestic_incursions %>%
+  mutate(
+    Vaccination = str_squish(Vaccination),
+    Vaccination = na_if(Vaccination, ""),
+    Vaccination = replace_na(Vaccination, "Not specified"),
+    Vaccination = factor(
+      Vaccination,
+      levels = c(
+        "Vaccinated",
+        "Recently vaccinated",
+        "Unvaccinated",
+        "Not specified"))) %>%
+  count(Continent, Vaccination) %>%
+  pivot_wider(
+    names_from = Vaccination,
+    values_from = n,
+    values_fill = 0,
+    names_expand = TRUE) %>%
+  arrange(Continent)
 
-incursions_dlw <- incursions_dlw%>%
-  separate_rows(Animal_type2, sep = "\\|")
+# Domestic incursions by continent
 
-incursions_dlw <- incursions_dlw%>%
-  dplyr::mutate(Borders = dplyr::case_when(Borders_crossed == "In-country" | Borders_crossed == "Intercontinental, in-country" ~ "In-country", Borders_crossed == "Intercontinental" | Borders_crossed =="Intercontinental (shared border)" | Borders_crossed =="Intercontinental, in-country" | Borders_crossed == "Intercontinental, international" | Borders_crossed == "Intercontinental, international (shared border)" ~ "Intercontinental", Borders_crossed == "International" | Borders_crossed == "International (shared border)" | Borders_crossed == "Intercontinental, international" | Borders_crossed == "Intercontinental, international (shared border)" ~ "International"))
+summarise_by_continent <- function(data, variable) {
+  data %>%
+    mutate(
+      {{ variable }} := replace_na(
+        na_if(str_squish(as.character({{ variable }})), ""),
+        "Not specified")) %>%
+    count(Continent, {{ variable }}) %>%
+    pivot_wider(
+      names_from = {{ variable }},
+      values_from = n,
+      values_fill = 0) %>%
+    arrange(Continent)}
 
-incursions_dlw <- incursions_dlw%>%
-  dplyr::mutate(Travel_mode = dplyr::case_when(Mode_of_travel == "By air" | Mode_of_travel == "By air (presumed)" | Mode_of_travel == "By air, land" | Mode_of_travel == "By air, land/water (presumed)" | Mode_of_travel == "By air, other" | Mode_of_travel == "By air/land (presumed)" | Mode_of_travel == "By air/water (presumed)" | Mode_of_travel == "By land (presumed), air/water (presumed)" | Mode_of_travel == "By land, air/water (presumed)" ~ "By air", Mode_of_travel == "By land" | Mode_of_travel == "By air, land" | Mode_of_travel == "By air, land/water (presumed)" | Mode_of_travel == "By air/land (presumed)" | Mode_of_travel == "By land (presumed), air/water (presumed)" | Mode_of_travel == "By land, air/water (presumed)" | Mode_of_travel == "By land (presumed)" | Mode_of_travel == "By land/ water (presumed)" | Mode_of_travel == "By land/water (presumed)" | Mode_of_travel == "By land/water" | Mode_of_travel == "By water, land" ~ "By land", Mode_of_travel == "By water (frozen)" | Mode_of_travel == "By water (presumed)" | Mode_of_travel == "By air, land/water (presumed)" | Mode_of_travel == "By air/water (presumed)" | Mode_of_travel == "By land (presumed), air/water (presumed)" | Mode_of_travel == "By land, air/water (presumed)" | Mode_of_travel == "By land, air/water (presumed) " | Mode_of_travel == "By land/water" | Mode_of_travel == "By water, land" ~ "By water")) 
+continent_summary <- domestic_incursions %>%
+  count(Continent, name = "Total_incursions") %>%
+  arrange(Continent)
 
-drop2 <- c("Location_of_incursion", "Year_of_incursion", "Month_of_incursion", "Date_of_incursion","Species","Animal_details","Breed","Location_origin_of_animal","Borders_crossed","Mode_of_travel","Time_bet_incursion_and_symptoms","Incursion_details","Full_details","Seen_details", "Seen_details1", "Public_health_response","Study","ID_number")
+origin_summary <- domestic_incursions %>%
+  count(Origin_continent, name = "Source") %>%
+  arrange(Origin_continent)
 
-incursions_dlw2 = incursions_dlw[,!(names(incursions_dlw) %in% drop2)] 
+vaccination_summary <- summarise_by_continent(
+  domestic_incursions, Vaccination)
 
-incursions_dlw2$Ownership_status[incursions_dlw2$Ownership_status==""]<-"Not specified"
-incursions_dlw2$Vaccination[incursions_dlw2$Vaccination==""]<-"Not specified"
-incursions_dlw2$Age_class[incursions_dlw2$Age_class==""]<-"Not specified"
-incursions_dlw2$Type_of_incursion[incursions_dlw2$Type_of_incursion==""]<-"Not specified"
-incursions_dlw2$Travel_mode[incursions_dlw2$Travel_mode==""]<-"Not specified"
+age_summary <- summarise_by_continent(
+  domestic_incursions, Age_class)
 
-colnames(incursions_dlw2) <- c('Incursion location','Ownership status','Vaccination status','Age class','Origin of incursion','Incursion type', 'Phylogenetic analysis','Level of transmission','Unusual cross-species transmission','Animal_type2','Borders crossed','Mode of travel') #change column names
+incursion_type_summary <- summarise_by_continent(
+  domestic_incursions, Type_of_incursion)
 
-print(incursions_dlw2)
+phylogenetic_summary <- summarise_by_continent(
+  domestic_incursions, Phylogenetic_analysis)
 
-incursions_dlw2 %>% tbl_summary(by = Animal_type2) #create table
+secondary_spread_summary <- summarise_by_continent(
+  domestic_incursions, Local_transmission)
 
-table1 <- incursions_dlw2 %>%
-  tbl_summary(by = Animal_type2)
+cross_species_summary <- summarise_by_continent(
+  domestic_incursions, Unusual_cs_transmission)
 
-table1 %>%
-  as_gt() %>%
-  gt::gtsave("figures/Table1.png")
+borders_summary <- domestic_incursions %>%
+  separate_longer_delim(
+    Borders_crossed,
+    delim = ",") %>%
+  mutate(
+    Borders_crossed = str_to_lower(
+      str_squish(Borders_crossed)),
+    Borders_crossed = na_if(Borders_crossed, ""),
+    Borders_crossed = replace_na(
+      Borders_crossed, "not specified"),
+    Borders_crossed = recode(
+      Borders_crossed,
+      "in-country" = "Within country",
+      "international" = "International (no shared borders)",
+      "international (shared border)" = "International (transboundary)",
+      "intercontinental" = "Intercontinental",
+      "not specified" = "Not specified")) %>%
+  
+  count(Continent, Borders_crossed) %>%
+  pivot_wider(
+    names_from = Borders_crossed,
+    values_from = n,
+    values_fill = 0) %>%
+  arrange(Continent) %>%
+  select(
+    Continent,
+    `Within country`,
+    `International (no shared borders)`,
+    `International (transboundary)`,
+    Intercontinental)
+
+movement_summary <- domestic_incursions %>%
+  mutate(
+    Mode_of_travel = str_to_lower(
+      str_squish(Mode_of_travel)),
+    Mode_of_travel = recode(
+      Mode_of_travel,
+      "by land (presumed)" = "By land",
+      "by water (presuemd)" = "By water",
+      "by water (presumed)" = "By water",
+      "by land/water (presumed)" = "By land, By water",
+      "by air (presumed)" = "By air",
+      "by air, land" = "By air, By land",
+      "by air, land/water (presumed)" = "By air, By land, By water",
+      "by air/land (presumed)" = "By air, By land",
+      "by air/water (presumed)" = "By air, By water",
+      "by land (presumed), air/water (presumed)" = "By land, By air, By water",
+      "by land, air/water (presumed)" = "By land, By air, By water",
+      "by water, land" = "By water, By land",
+      "by air, other" = "By air, By land, By water",
+      "by air" = "By air",
+      "by land" = "By land",
+      "by water" = "By water",
+      "unknown" = "Unknown",
+      "not specified" = "Unknown"),
+    Mode_of_travel = na_if(Mode_of_travel, ""),
+    Mode_of_travel = replace_na(Mode_of_travel, "Unknown")) %>%
+
+  separate_longer_delim(
+    Mode_of_travel,
+    delim = ",") %>%
+  
+  mutate(
+    Mode_of_travel = str_squish(Mode_of_travel)) %>%
+
+  count(Continent, Mode_of_travel) %>%
+  pivot_wider(
+    names_from = Mode_of_travel,
+    values_from = n,
+    values_fill = 0) %>%
+  arrange(Continent)
+
+movement_summary <- movement_summary %>%
+  select(
+    Continent,
+    `By air`,
+    `By land`,
+    `By water`,
+    Unknown)
+
+write_xlsx(
+  list(
+    "Total incursions" = continent_summary,
+    "Incursion sources" = origin_summary,
+    "Vaccination status" = vaccination_summary,
+    "Age class" = age_summary,
+    "Incursion type" = incursion_type_summary,
+    "Phylogenetic analysis" = phylogenetic_summary,
+    "Secondary spread" = secondary_spread_summary,
+    "Cross-species transmission" = cross_species_summary,
+    "Borders crossed" = borders_summary,
+    "Form of movement" = movement_summary),
+  "figures/Table1.csv")
+
+# Wildlife incursions by continent
+
+all_incursions <- read.csv(
+  "data/all_incursions.csv",
+  stringsAsFactors = FALSE)
+
+wildlife_incursions <- all_incursions %>%
+  filter(
+    str_to_lower(str_squish(Species)) %in%
+      c("dog, fox, marten", "anteater", "arctic fox", "badger", "coyote", "ethiopian wolf", "formosan ferret-badger", "fox", "golden jackal", "jackal", "otter", "raccoon", "raccoon dog", "red fox", "sable", "skunk" ))
+
+summarise_by_continent <- function(data, variable) {
+  
+  data %>%
+    mutate(
+      {{ variable }} := replace_na(
+        na_if(str_squish(as.character({{ variable }})), ""),
+        "Not specified"
+      )
+    ) %>%
+    count(Continent, {{ variable }}) %>%
+    pivot_wider(
+      names_from = {{ variable }},
+      values_from = n,
+      values_fill = 0) %>%
+    arrange(Continent)}
+
+continent_summary <- wildlife_incursions %>%
+  count(Continent, name = "Total_incursions") %>%
+  arrange(Continent)
+
+origin_summary <- wildlife_incursions %>%
+  count(Origin_continent, name = "Source") %>%
+  arrange(Origin_continent)
+
+incursion_type_summary <- summarise_by_continent(
+  wildlife_incursions, Type_of_incursion)
+
+phylogenetic_summary <- summarise_by_continent(
+  wildlife_incursions, Phylogenetic_analysis)
+
+secondary_spread_summary <- summarise_by_continent(
+  wildlife_incursions, Local_transmission)
+
+cross_species_summary <- summarise_by_continent(
+  wildlife_incursions, Unusual_cs_transmission)
+
+borders_summary <- wildlife_incursions %>%
+  separate_longer_delim(
+    Borders_crossed,
+    delim = ",") %>%
+  mutate(
+    Borders_crossed = str_to_lower(
+      str_squish(Borders_crossed)),
+    Borders_crossed = na_if(Borders_crossed, ""),
+    Borders_crossed = replace_na(
+      Borders_crossed, "not specified"),
+    Borders_crossed = recode(
+      Borders_crossed,
+      "in-country" = "Within country",
+      "international" = "International (no shared borders)",
+      "international (shared border)" = "International (transboundary)",
+      "intercontinental" = "Intercontinental",
+      "not specified" = "Not specified")) %>%
+  
+  count(Continent, Borders_crossed) %>%
+  pivot_wider(
+    names_from = Borders_crossed,
+    values_from = n,
+    values_fill = 0) %>%
+  arrange(Continent) %>%
+  select(
+    Continent,
+    `Within country`,
+    `International (no shared borders)`,
+    `International (transboundary)`,
+    Intercontinental)
+
+movement_summary <- wildlife_incursions %>%
+  mutate(
+    Mode_of_travel = str_to_lower(
+      str_squish(Mode_of_travel)),
+    Mode_of_travel = recode(
+      Mode_of_travel,
+      "by land (presumed)" = "By land",
+      "by water (presuemd)" = "By water",
+      "by water (presumed)" = "By water",
+      "by land/water (presumed)" = "By land, By water",
+      "by air (presumed)" = "By air",
+      "by air, land" = "By air, By land",
+      "by air, land/water (presumed)" = "By air, By land, By water",
+      "by air/land (presumed)" = "By air, By land",
+      "by air/water (presumed)" = "By air, By water",
+      "by land (presumed), air/water (presumed)" = "By land, By air, By water",
+      "by land, air/water (presumed)" = "By land, By air, By water",
+      "by water, land" = "By water, By land",
+      "by air, other" = "By air, By land, By water",
+      "by water (frozen)" = "By water",
+      "by land, water (frozen)" = "By land, By water",
+      "by air" = "By air",
+      "by land" = "By land",
+      "by water" = "By water",
+      "unknown" = "Unknown",
+      "not specified" = "Unknown"),
+    Mode_of_travel = na_if(Mode_of_travel, ""),
+    Mode_of_travel = replace_na(Mode_of_travel, "Unknown")) %>%
+  
+  separate_longer_delim(
+    Mode_of_travel,
+    delim = ",") %>%
+  
+  mutate(
+    Mode_of_travel = str_squish(Mode_of_travel)) %>%
+
+  count(Continent, Mode_of_travel) %>%
+  pivot_wider(
+    names_from = Mode_of_travel,
+    values_from = n,
+    values_fill = 0) %>%
+  arrange(Continent)
+
+for (category in c("By air", "By land", "By water", "Unknown")) {
+  if (!category %in% names(movement_summary)) {
+    movement_summary[[category]] <- 0L}}
+
+movement_summary <- movement_summary %>%
+  select(
+    Continent,
+    `By air`,
+    `By land`,
+    `By water`,
+    Unknown,
+    everything())
+
+write_xlsx(
+  list(
+    "Total incursions" = continent_summary,
+    "Incursion sources" = origin_summary,
+    "Incursion type" = incursion_type_summary,
+    "Phylogenetic analysis" = phylogenetic_summary,
+    "Secondary spread" = secondary_spread_summary,
+    "Cross-species transmission" = cross_species_summary,
+    "Borders crossed" = borders_summary,
+    "Form of movement" = movement_summary),
+  "figures/Table2.csv")

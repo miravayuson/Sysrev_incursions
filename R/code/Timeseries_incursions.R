@@ -20,13 +20,11 @@ library(webshot2)
 library(ggmosaic) 
 library(gtsummary)
 
-
 read.csv("data/all_incursions.csv")
 incursions <-read.csv("data/all_incursions.csv")
 nrow(incursions) 
 tail(incursions, 10) 
 str(incursions)
-
 
 incursions$Species <- as.character(incursions$Species)
 incursions <- incursions %>% #added 'incursions <-' otherwise changes don't get stored
