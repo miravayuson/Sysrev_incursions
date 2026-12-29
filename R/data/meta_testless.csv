@@ -3,9 +3,6 @@ Mode of travel,,,,,
 By air,41,1,0.024390244,0.024090966,Mode_of_travel
 By land,98,29,0.295918367,0.046108865,Mode_of_travel
 By water,42,16,0.380952381,0.074932933,Mode_of_travel
-Rabies status,,,,,
-Canine rabies-endemic,54,31,0.574074074,0.067290557,Rabies_status
-Canine rabies-controlled,89,10,0.112359551,0.033475613,Rabies_status
 Vaccination status,,,,,
 Vaccinated,6,0,0,0,Vaccination_status
 Recently vaccinated,6,0,0,0,Vaccination_status
